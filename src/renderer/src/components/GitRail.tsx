@@ -149,8 +149,19 @@ function CiPopover({
         onClose();
       }
     };
+    // Tab can leave the row without dismissing the popover. Keep focus
+    // where the user moved it. The row handles Escape inside it first.
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      onClose();
+    };
     window.addEventListener("mousedown", onDown);
-    return () => window.removeEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onKey);
+    };
   }, [onClose]);
 
   if (ci === null) return null;

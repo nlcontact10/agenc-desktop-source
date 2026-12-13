@@ -29,7 +29,7 @@ beforeAll(async () => {
 
 afterAll(async () => { if (dir) await rm(dir, { force: true, recursive: true }); });
 
-it.each(["themes", "git", "browser", "terminal", "sidebar and Market", "turns", "find", "find details", "find approval", "find queue", "legacy"])("drives %s with the keyboard in Chromium", async scenario => {
+it.each(["themes", "git", "browser", "terminal", "sidebar and Market", "turns", "find", "find details", "find approval", "find queue", "find notes", "find chart", "find links", "legacy"])("drives %s with the keyboard in Chromium", async scenario => {
   const profile = join(dir, "profile-" + scenario);
   await promisify(execFile)(electron, ["--no-sandbox", "--use-mock-keychain", `--user-data-dir=${profile}`,
     join(root, "tests/fixtures/chat-accessibility-main.cjs")], {

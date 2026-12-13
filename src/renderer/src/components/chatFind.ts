@@ -13,7 +13,7 @@ function matchRanges(transcript: HTMLElement, query: string): Range[] {
   const found: Range[] = [];
   if (!query) return found;
   const re = new RegExp(query.replace(/[.*+?^{}$()|[\]\\]/g, "\\$&"), "giu");
-  const elements = transcript.querySelectorAll<HTMLElement>(".msg-user-text,.msg-assistant > .md");
+  const elements = transcript.querySelectorAll<HTMLElement>(".msg-user-text,.msg-assistant > .md,.tl-note > .md");
   for (const root of elements) {
     // HistorySegment embeds another Transcript in the same chat after an agent switch.
     const owner = root.closest(".transcript");
@@ -86,22 +86,28 @@ export function attachFind(transcript: HTMLElement, host: HTMLElement, onJump: (
     frame = 0;
   }
 
-  // Reveal table cells and code inside their own scrollers, without moving the app.
-  function revealInline(hit: Range) {
+  // Work from the innermost scrolling box out. An expanded chart has its own
+  // vertical viewport, and moving it changes the target in the transcript.
+  function revealNested(hit: Range) {
     for (let el = hit.startContainer.parentElement; el && el !== transcript; el = el.parentElement) {
-      if (el.scrollWidth <= el.clientWidth || !/^(auto|scroll)$/.test(getComputedStyle(el).overflowX)) continue;
+      if (el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight) continue;
+      const style = getComputedStyle(el);
       const box = el.getBoundingClientRect();
-      const scale = box.width / el.offsetWidth;
-      // A single match can span several inline Markdown elements.
       const rect = hit.getBoundingClientRect();
-      if (!rect.width || !scale) continue;
-      const left = box.left + el.clientLeft * scale;
-      const right = left + el.clientWidth * scale;
-      if (rect.left < left || rect.right > right) {
-        const delta = rect.width > right - left ? rect.left - left : (rect.left + rect.right - left - right) / 2;
-        el.scrollLeft += delta / scale;
-      }
+      const dx = el.scrollWidth > el.clientWidth && /^(auto|scroll)$/.test(style.overflowX);
+      const dy = el.scrollHeight > el.clientHeight && /^(auto|scroll)$/.test(style.overflowY);
+      if (dx) el.scrollLeft += revealDelta(rect.left, rect.right, box.left, box.width / el.offsetWidth, el.clientLeft, el.clientWidth);
+      if (dy) el.scrollTop += revealDelta(rect.top, rect.bottom, box.top, box.height / el.offsetHeight, el.clientTop, el.clientHeight);
     }
+  }
+
+  function revealDelta(start: number, end: number, origin: number, scale: number, border: number, size: number) {
+    if (!scale || !size || end <= start) return 0;
+    const low = origin + border * scale;
+    const high = low + size * scale;
+    if (start >= low && end <= high) return 0;
+    // Use the whole range, including fragments across Markdown formatting.
+    return (end - start > high - low ? start - low : (start + end - low - high) / 2) / scale;
   }
 
   // Long timelines use content-visibility:auto. Scrolling into a set of
@@ -112,6 +118,7 @@ export function attachFind(transcript: HTMLElement, host: HTMLElement, onJump: (
     function align() {
       frame = 0;
       if (!transcript.contains(to.startContainer)) return;
+      revealNested(to);
       const view = transcript.getBoundingClientRect();
       const glyph = to.getBoundingClientRect();
       if (glyph.height > 0 && view.height > 0) {
@@ -124,7 +131,6 @@ export function attachFind(transcript: HTMLElement, host: HTMLElement, onJump: (
             onJump();
           }
         }
-        revealInline(to);
       }
       if (--remaining) frame = requestAnimationFrame(align);
     }
@@ -210,7 +216,7 @@ export function attachFind(transcript: HTMLElement, host: HTMLElement, onJump: (
   }
 
   function popupOpen() {
-    return visibleOverlay() || document.querySelector(".search-overlay,.queue-menu,.media-lightbox,.git-ci-pop") ||
+    return visibleOverlay() || document.querySelector(".search-overlay,.queue-menu,.media-lightbox,.git-ci-pop,.composer-add-menu,.link-card-menu") ||
       document.activeElement?.closest('[aria-modal="true"],[role="menu"],[role="listbox"],.overlay');
   }
 
@@ -227,7 +233,9 @@ export function attachFind(transcript: HTMLElement, host: HTMLElement, onJump: (
       if (!bar.isConnected) {
         last = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         host.append(bar);
-        observer.observe(transcript, { subtree: true, childList: true, characterData: true });
+        observer.observe(transcript, {
+          subtree: true, childList: true, characterData: true, attributeFilter: ["hidden", "inert", "aria-hidden", "open"],
+        });
       }
       field.focus();
       field.select();

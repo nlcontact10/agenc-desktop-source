@@ -154,6 +154,13 @@ async function run() {
       await key("Escape"); await focusIs("button", /CI checks for #7/);
       assert.equal(await exists(".git-ci-pop"), false);
       assert.ok(await exists(".scoped-find"));
+      await key("Enter"); await until(() => matches(".git-ci-auto input"), "CI reopened");
+      await tabTo(".gitp-message");
+      await key("Escape");
+      assert.equal(await exists(".git-ci-pop"), false);
+      assert.ok(await exists(".scoped-find"));
+      await key("Escape");
+      assert.equal(await exists(".scoped-find"), false);
       await namedControls();
       await tabTo(".gitp-icon-btn[title=Close]", true); await key("Enter");
       await focusIs("button", /Open the git panel/);
@@ -200,7 +207,10 @@ async function run() {
     },
     'sidebar and Market': async () => {
       await tabTo(".session-menu-btn");
-      await key("Enter"); await focusIs("menuitemcheckbox", /Pin|Unpin/i);
+      await key("Enter");
+      // SessionMenu moves focus on its first animation frame.
+      await until(() => matches(".session-menu .menu-pin-action"), "Session menu focused");
+      await focusIs("menuitemcheckbox", /Pin|Unpin/i);
       await key("Down"); await focusIs("menuitem", /Rename/i);
       await key("Enter"); await focusIs("textbox", /^Rename session$/);
       await key("Tab"); await focusIs("button", /^Cancel$/);
@@ -442,11 +452,77 @@ async function run() {
       await until(() => exists('.session-notice-text[role="alert"]'), "Model error announced");
       assert.deepEqual(await js("Array.from(document.querySelectorAll('[role=alert]'), el => el.textContent.trim()).filter(Boolean)"), ["Model not found."]);
     },
+    'find links': async () => {
+      await load("light", false);
+      await tabTo(".link-card-open-btn");
+      await key("F", ["control"]);
+      assert.ok(await matches(".scoped-find input"));
+      await tabTo(".link-card-open-btn");
+      await key("Enter");
+      await until(() => exists(".link-card-menu"), "Open in menu");
+      assert.equal(await js("fixture.browser().visible"), false);
+      await key("Escape");
+      assert.equal(await exists(".link-card-menu"), false);
+      assert.ok(await exists(".scoped-find"));
+      assert.ok(await matches(".link-card-open-btn"));
+      await key("Escape");
+      assert.equal(await exists(".scoped-find"), false);
+      assert.ok(await matches(".link-card-open-btn"));
+    },
+    'find notes': async () => {
+      await tabTo(".composer textarea");
+      await wc.insertText("Review the route"); await key("Enter");
+      await until(() => js("fixture.calls() === 1"), "First send");
+      await js('fixture.note(), fixture.read(), fixture.finish("Route ready.")');
+      await until(() => exists(".tl-fold .tl-work-head"), "Folded work");
+      await key("F", ["control"]); await wc.insertText("waypoint");
+      const count = () => js("document.querySelector('.scoped-find output').textContent");
+      assert.equal(await count(), "No matches");
+      await tabTo(".tl-fold .tl-work-head"); await key("Enter");
+      await until(() => exists(".tl-note > .md"), "Assistant note visible");
+      await until(async () => await count() === "1 of 1", "Expanded note searchable");
+      assert.ok(await js('[...CSS.highlights.get("chat-find-active")][0].startContainer.parentElement.closest(".tl-note") !== null'));
+      await key("Enter");
+      await until(async () => await count() === "No matches", "Collapsed note excluded");
+    },
+    'find chart': async () => {
+      await tabTo(".composer textarea");
+      await wc.insertText("Plot the series"); await key("Enter");
+      await until(() => js("fixture.calls() === 1"), "First send");
+      const categories = Array.from({ length: 40 }, (_, i) => "Region " + (i + 1));
+      const chart = { version: 1, kind: "category", title: "Sales", categories,
+        series: [{ name: "Units", type: "bar", data: categories.map((_, i) => i + 701) }] };
+      const text = ["```chart", JSON.stringify(chart), "```"].join("\n");
+      await js("fixture.finish(" + JSON.stringify(text) + ")");
+      await until(() => exists(".rich-chart-actions button"), "Chart rendered");
+      await js("document.querySelector('.rich-chart-actions button').click()");
+      await until(() => exists(".rich-chart-table-scroll"), "Data expanded");
+      await key("F", ["control"]); await wc.insertText("740");
+      await until(() => js(`(() => {
+        const range = CSS.highlights.get("chat-find-active")?.values().next().value;
+        if (!range) return false;
+        const cell = range.startContainer.parentElement.closest(".rich-chart-table-scroll");
+        if (!cell || !cell.scrollTop) return false;
+        const hit = range.getBoundingClientRect();
+        return [cell, cell.closest(".transcript")].every(el => {
+          const view = el.getBoundingClientRect();
+          return hit.top >= view.top && hit.bottom <= view.bottom;
+        });
+      })()`), "Last chart row visible in both scrollers");
+      await key("F", ["control"]); await wc.insertText("701");
+      await until(() => js("document.querySelector('.rich-chart-table-scroll').scrollTop < 1"), "First row visible again");
+    },
     'legacy': async () => {
       await load("light", false);
       assert.equal(await exists('[aria-label="Turn activity"], .pane-tab-list, .git-panel-toggle'), false);
+      await key("F", ["control"]);
+      await until(() => matches(".scoped-find input"), "Legacy Find opened");
       await tabTo(".add-btn"); await key("Enter");
       assert.equal(await exists('.add-menu[role="menu"]'), false);
+      assert.ok(await exists(".composer-add-menu"));
+      await key("Escape");
+      assert.equal(await exists(".composer-add-menu"), false);
+      assert.ok(await exists(".scoped-find"));
     },
   };
   await checks[scenario]();

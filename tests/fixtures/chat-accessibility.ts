@@ -36,7 +36,7 @@ api.transcript = async () => ({ schemaVersion: 2, sessionId, entries: [
   { id: "earlier-answer", role: "assistant", text: details
     ? "See `report.csv`.\n\n" + "| Region ".repeat(24) + "| Value |\n" +
       "| --- ".repeat(25) + "|\n" + "| Melbourne ".repeat(24) + "| far**col**umn |"
-    : "A previous reply in this chat." },
+    : query.get("timeline") === "0" ? "See https://example.test/guide" : "A previous reply in this chat." },
 ] });
 const emit = (window as unknown as { __mockEmit: (event: IpcEvent) => void }).__mockEmit;
 let count = 0;
@@ -86,6 +86,7 @@ const failure = "The provider could not finish the answer.";
 Object.assign(window, { fixture: {
   decisions, calls: () => count, browser: () => browser,
   backoff: () => event({ type: "provider_wait", wait: { provider: "anthropic", limited: true, retryAt: Date.now() + 15_000 } }),
+  note: () => event({ type: "message_committed", messageId: "note", text: "Checking the waypoint." }),
   read: () => {
     event({ type: "tool_call", toolName: "FileRead", requestId: "read", input: { file_path: cwd + "/notes.md" } });
     event({ type: "tool_result", requestId: "read", toolName: "FileRead", output: "Project notes", isError: false });

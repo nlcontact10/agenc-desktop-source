@@ -106,6 +106,7 @@ export function LinkCard({
   // Portalled to the viewport so a later card cannot cover the menu.
   const [menuAt, setMenuAt] = useState<{ top: number; right: number } | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const openButton = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     if (remote) {
@@ -144,8 +145,18 @@ export function LinkCard({
         setMenuAt(null);
       }
     };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      setMenuAt(null);
+      openButton.current?.focus();
+    };
     window.addEventListener("mousedown", onDown);
-    return () => window.removeEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onKey);
+    };
   }, [menuAt]);
 
   const kind = kindOf(target);
@@ -247,7 +258,12 @@ export function LinkCard({
       <button
         className="link-card-open-btn"
         aria-label={`Open ${name} in another application`}
-        onKeyDown={event => event.stopPropagation()}
+        ref={openButton}
+        aria-expanded={menuAt !== null}
+        onKeyDown={event => {
+          // Only keep the activation keys from opening the parent card.
+          if (event.key === "Enter" || event.key === " ") event.stopPropagation();
+        }}
         onClick={event => {
           event.stopPropagation();
           const rect = event.currentTarget.getBoundingClientRect();

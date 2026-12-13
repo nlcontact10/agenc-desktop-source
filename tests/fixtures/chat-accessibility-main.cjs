@@ -73,7 +73,7 @@ async function run() {
   }
   async function load(theme, look = true) {
     const flag = look ? "1" : "0";
-    await win.loadFile(join(process.env.AGENC_A11Y_TEST_DIR, "index.html"), { query: { timeline: flag, outsideAgents: flag, theme, find: scenario === "find" ? "1" : "0" } });
+    await win.loadFile(join(process.env.AGENC_A11Y_TEST_DIR, "index.html"), { query: { timeline: flag, outsideAgents: flag, theme, find: scenario === "find" ? "1" : scenario === "find details" ? "details" : "0" } });
     if (!wc.debugger.isAttached()) {
       wc.debugger.attach("1.3");
       await wc.debugger.sendCommand("Accessibility.enable");
@@ -218,7 +218,7 @@ async function run() {
     'find': async () => {
       await tabTo(".composer textarea");
       await wc.insertText("receipt in an unsent draft");
-      const find = () => key("F", [process.platform === "darwin" ? "meta" : "control"]);
+      const find = () => key("F", ["control"]); // devMock reports Linux
       const count = () => js("document.querySelector('.scoped-find output')?.textContent");
       const active = () => js("[...CSS.highlights.get('chat-find-active')][0].toString()");
       await find();
@@ -248,6 +248,67 @@ async function run() {
       assert.equal(await exists(".scoped-find"), false);
       assert.equal(await js("CSS.highlights.has('chat-find') || CSS.highlights.has('chat-find-active')"), false);
       assert.equal(await js("fixture.calls()"), 0);
+    },
+    'find details': async () => {
+      await until(() => exists(".previous-chat-segment .msg-user-text"), "Previous segment");
+      await until(() => exists(".message-file-link"), "Inline filename");
+      await until(() => exists(".md-table-scroll"), "Wide table");
+      await js(`(() => {
+        const output = document.createElement("div");
+        output.className = "code-run-output";
+        output.textContent = "printed only";
+        document.querySelector(".message-file-link").closest(".md").append(output);
+        return true;
+      })()`);
+      await tabTo(".composer textarea");
+      const count = () => js("document.querySelector('.scoped-find output')?.textContent");
+      const find = () => key("F", ["control"]); // devMock reports Linux
+      await find();
+      await wc.insertText("Archived");
+      assert.equal(await count(), "1 of 2");
+      await key("Enter");
+      assert.equal(await count(), "2 of 2");
+      assert.equal(await js("document.querySelector('.transcript').scrollHeight <= document.querySelector('.transcript').clientHeight"), true);
+      assert.equal(await exists(".jump-bottom"), false);
+      await find(); await wc.insertText("report.csv");
+      assert.equal(await count(), "1 of 1");
+      await find(); await wc.insertText("printed only");
+      assert.equal(await count(), "No matches");
+      await find(); await wc.insertText("farcolumn");
+      assert.equal(await count(), "1 of 1");
+      await until(() => js(`(() => {
+        const box = document.querySelector(".md-table-scroll");
+        const view = box.getBoundingClientRect();
+        const hit = [...CSS.highlights.get("chat-find-active")][0].getBoundingClientRect();
+        return box.scrollLeft > 0 && hit.left >= view.left - 1 && hit.right <= view.right + 1;
+      })()`), "Offscreen table column revealed");
+      assert.equal(await exists(".jump-bottom"), false);
+      await find(); await wc.insertText("Melbourne");
+      assert.equal(await count(), "1 of 24");
+      await until(() => js("document.querySelector('.md-table-scroll').scrollLeft < 1"), "First cell revealed again");
+      await tabTo(".add-btn"); await key("Enter");
+      await focusIs("menuitem", /^Files and folders$/);
+      await key("Escape"); await focusIs("button", /^Add$/);
+      assert.equal(await count(), "1 of 24");
+      await key("K", ["control"]);
+      await until(() => exists(".search-overlay"), "Palette opened");
+      await key("Escape");
+      await until(async () => !await exists(".search-overlay"), "Palette closed");
+      assert.equal(await count(), "1 of 24");
+      await key("Escape");
+      assert.equal(await exists(".scoped-find"), false);
+      // Test both shortcut conventions regardless of the host OS.
+      const shortcut = (platform, ctrlKey, metaKey) => js(`(() => {
+        window.agenc.platform = "${platform}";
+        return !window.dispatchEvent(new KeyboardEvent("keydown", { key: "f", ctrlKey: ${ctrlKey}, metaKey: ${metaKey}, cancelable: true }));
+      })()`);
+      assert.equal(await shortcut("darwin", true, false), false);
+      assert.equal(await shortcut("darwin", true, true), false);
+      assert.equal(await shortcut("darwin", false, true), true);
+      await key("Escape");
+      assert.equal(await shortcut("win32", false, true), false);
+      assert.equal(await shortcut("win32", true, false), true);
+      await key("Escape");
     },
     'turns': async () => {
       await tabTo(".composer textarea");

@@ -1,7 +1,10 @@
+import { visibleOverlay } from "../typeToComposer.js";
+
 // Bind once for the active transcript, dispose on session changes and unmount.
 // CSS ranges preserve React's nodes and the reader's selection.
 const outside = ".terminal-pane,.browser-pane,.xterm,webview";
-const ignored = 'button,input,textarea,select,[hidden],[inert],[aria-hidden="true"],[role="button"],script,style';
+const ignored = 'input,textarea,select,[hidden],[inert],[aria-hidden="true"],script,style,' +
+  ':is(button,[role="button"]):not(.message-file-link),.code-run-output';
 const block = "p,li,pre,td,th,blockquote,h1,h2,h3,h4,h5,h6,div";
 const allKey = "chat-find";
 const oneKey = "chat-find-active";
@@ -12,7 +15,10 @@ function matchRanges(transcript: HTMLElement, query: string): Range[] {
   const re = new RegExp(query.replace(/[.*+?^{}$()|[\]\\]/g, "\\$&"), "giu");
   const elements = transcript.querySelectorAll<HTMLElement>(".msg-user-text,.msg-assistant > .md");
   for (const root of elements) {
-    if (root.closest(".transcript") !== transcript || root.closest(ignored)) continue;
+    // HistorySegment embeds another Transcript in the same chat after an agent switch.
+    const owner = root.closest(".transcript");
+    if (owner !== transcript && owner?.closest(".previous-chat-segment")?.closest(".transcript") !== transcript) continue;
+    if (root.closest(ignored)) continue;
     const nodes: Text[] = [];
     let group: Element | null = null;
     function flush() {
@@ -80,10 +86,27 @@ export function attachFind(transcript: HTMLElement, host: HTMLElement, onJump: (
     frame = 0;
   }
 
+  // Reveal table cells and code inside their own scrollers, without moving the app.
+  function revealInline(hit: Range) {
+    for (let el = hit.startContainer.parentElement; el && el !== transcript; el = el.parentElement) {
+      if (el.scrollWidth <= el.clientWidth || !/^(auto|scroll)$/.test(getComputedStyle(el).overflowX)) continue;
+      const box = el.getBoundingClientRect();
+      const scale = box.width / el.offsetWidth;
+      const rect = hit.getClientRects()[0];
+      if (!rect || !scale) continue;
+      const left = box.left + el.clientLeft * scale;
+      const right = left + el.clientWidth * scale;
+      if (rect.left < left || rect.right > right) {
+        const delta = rect.width > right - left ? rect.left - left : (rect.left + rect.right - left - right) / 2;
+        el.scrollLeft += delta / scale;
+      }
+    }
+  }
+
   // Long timelines use content-visibility:auto. Scrolling into a set of
   // previously skipped rows replaces their estimated heights over several paints.
   function jump(to: Range) {
-    onJump();
+    let moved = false;
     let remaining = 10;
     function align() {
       frame = 0;
@@ -92,7 +115,15 @@ export function attachFind(transcript: HTMLElement, host: HTMLElement, onJump: (
       const glyph = to.getClientRects()[0];
       if (glyph && view.height > 0) {
         const delta = (glyph.top + glyph.bottom - view.top - view.bottom) / 2;
-        if (Math.abs(delta) > 1) transcript.scrollTop += delta * transcript.clientHeight / view.height;
+        if (Math.abs(delta) > 1 && transcript.scrollHeight > transcript.clientHeight) {
+          const before = transcript.scrollTop;
+          transcript.scrollTop += delta * transcript.clientHeight / view.height;
+          if (!moved && transcript.scrollTop !== before) {
+            moved = true;
+            onJump();
+          }
+        }
+        revealInline(to);
       }
       if (--remaining) frame = requestAnimationFrame(align);
     }
@@ -171,9 +202,15 @@ export function attachFind(transcript: HTMLElement, host: HTMLElement, onJump: (
 
   function onKey(e: KeyboardEvent) {
     if (e.defaultPrevented || e.isComposing || e.composedPath().some(el => el instanceof Element && el.matches(outside))) return;
-    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f") {
+    const primary = window.agenc?.platform === "darwin" ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
+    const open = primary && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f";
+    if (!open && !(bar.isConnected && (e.key === "Escape" || e.key === "Enter"))) return;
+    // The session palette uses a plain overlay rather than a modal dialog.
+    if (visibleOverlay() || document.querySelector(".search-overlay") ||
+        document.activeElement?.closest('[role="dialog"],[aria-modal="true"],[role="menu"],[role="listbox"],.overlay')) return;
+    if (open) {
       if (!transcript.isConnected || !transcript.checkVisibility() || !CSS.highlights) return;
-      if (document.activeElement?.closest(outside + ',[role="dialog"],[aria-modal="true"]')) return;
+      if (document.activeElement?.closest(outside)) return;
       e.preventDefault();
       if (!bar.isConnected) {
         last = document.activeElement instanceof HTMLElement ? document.activeElement : null;

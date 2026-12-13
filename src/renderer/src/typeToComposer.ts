@@ -45,6 +45,8 @@ const OVERLAY = "[role='dialog'], dialog[open], [role='menu'], [role='listbox']"
 // Menus can stay in the page while closed (the permission menu does), so only a shown one counts.
 export function visibleOverlay(): boolean {
   for (const element of document.querySelectorAll<HTMLElement>(OVERLAY)) {
+    // Inline approval and plan cards are part of the conversation, not popups.
+    if (element.matches(".tl-ask .perm-sheet")) continue;
     if (element.getClientRects().length === 0) continue;
     if (element.closest("[hidden], [inert], [aria-hidden='true']") !== null) continue;
     const style = getComputedStyle(element);

@@ -201,14 +201,25 @@ export function attachFind(transcript: HTMLElement, host: HTMLElement, onJump: (
   button("×", "Close find", () => close());
   field.addEventListener("input", () => update(true));
 
+  // A popup can unmount in its own key handler before the event reaches window.
+  // Remember which keys it owned without cancelling them or moving focus.
+  const popupKeys = new WeakSet<KeyboardEvent>();
+  function onCapture(e: KeyboardEvent) {
+    if (!bar.isConnected || e.key !== "Escape") return;
+    if (popupOpen()) popupKeys.add(e);
+  }
+
+  function popupOpen() {
+    return visibleOverlay() || document.querySelector(".search-overlay,.queue-menu,.media-lightbox,.git-ci-pop") ||
+      document.activeElement?.closest('[aria-modal="true"],[role="menu"],[role="listbox"],.overlay');
+  }
+
   function onKey(e: KeyboardEvent) {
     if (e.defaultPrevented || e.isComposing || e.composedPath().some(el => el instanceof Element && el.matches(outside))) return;
     const primary = window.agenc?.platform === "darwin" ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
     const open = primary && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f";
     if (!open && !(bar.isConnected && (e.key === "Escape" || e.key === "Enter"))) return;
-    // The session palette uses a plain overlay rather than a modal dialog.
-    if (visibleOverlay() || document.querySelector(".search-overlay") ||
-        document.activeElement?.closest('[role="dialog"],[aria-modal="true"],[role="menu"],[role="listbox"],.overlay')) return;
+    if (e.key === "Escape" ? popupKeys.has(e) : popupOpen()) return;
     if (open) {
       if (!transcript.isConnected || !transcript.checkVisibility() || !CSS.highlights) return;
       if (document.activeElement?.closest(outside)) return;
@@ -230,6 +241,9 @@ export function attachFind(transcript: HTMLElement, host: HTMLElement, onJump: (
       next(e.shiftKey ? -1 : 1);
     }
   }
-  window.addEventListener("keydown", onKey, { capture: true, signal: listeners.signal });
+  // Let focused controls handle the key first. In particular, restoring focus
+  // during capture would commit a queued edit through its blur handler.
+  window.addEventListener("keydown", onCapture, { capture: true, signal: listeners.signal });
+  window.addEventListener("keydown", onKey, { signal: listeners.signal });
   return () => { listeners.abort(); close(false); };
 }

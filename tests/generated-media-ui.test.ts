@@ -23,7 +23,7 @@ it("opens generated images in a lightbox and routes safe path links to viewer or
         resolveMessagePaths:async(_root,candidates)=>{window.lookups++;return Object.fromEntries(candidates.filter(path=>path!== '../outside.jpg'&&path!=='missing.jpg').map(path=>[path,{path:path.endsWith('image.jpg')?image:path.endsWith('video.mp4')?video:note,media:path.endsWith('image.jpg')||path.endsWith('video.mp4')}]))}};
       const tick=String.fromCharCode(96);
       const items=[{kind:'assistant',id:'answer',text:'See '+tick+'.agenc/imagine/image.jpg'+tick+' and '+tick+'note.txt'+tick+'; missing '+tick+'missing.jpg'+tick+' and '+tick+'../outside.jpg'+tick+'.'},{kind:'media',id:'generated',paths:[image,video]}];
-      flushSync(()=>createRoot(document.getElementById('root')).render(React.createElement(Transcript,{items,streaming:false,cwd,sessionKey:'media-test'})));
+      flushSync(()=>createRoot(document.getElementById('root')).render(React.createElement(Transcript,{items,streaming:false,cwd,sessionKey:'media-test',findInChat:true})));
     `, resolveDir: repo, sourcefile: "generated-media-ui.jsx", loader: "jsx" },
     bundle: true, platform: "browser", format: "iife", outfile: join(dir, "renderer.js"), logLevel: "silent",
     loader: { ".woff2": "file", ".ttf": "file", ".png": "file", ".svg": "dataurl" },
@@ -48,6 +48,7 @@ it("opens generated images in a lightbox and routes safe path links to viewer or
       try{
         await win.loadFile(path.join(process.env.MEDIA_UI_DIR,'index.html'));
         await new Promise(resolve=>setTimeout(resolve,180));
+        await js('window.dispatchEvent(new KeyboardEvent("keydown",{key:"f",metaKey:true,cancelable:true}));');
         const before=await js('const video=document.querySelector(".msg-media video");return {links:[...document.querySelectorAll(".message-file-link")].map(el=>el.textContent),lookups:window.lookups,images:document.querySelectorAll(".msg-media img").length,videos:document.querySelectorAll(".msg-media video").length,videoBox:video.getBoundingClientRect().height,muted:video.muted,autoplay:video.autoplay,controls:video.controls,preload:video.preload,playsInline:video.playsInline,missing:document.body.textContent.includes("missing.jpg"),outside:document.body.textContent.includes("../outside.jpg")}');
         await js('document.querySelectorAll(".message-file-link")[0].click();document.querySelectorAll(".message-file-link")[1].click();');
         await new Promise(resolve=>setTimeout(resolve,80));
@@ -59,13 +60,13 @@ it("opens generated images in a lightbox and routes safe path links to viewer or
         const reveal=await js('return window.actions');
         await js('window.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape"}));');
         await new Promise(resolve=>setTimeout(resolve,80));
-        const closed=await js('return !document.querySelector(".media-lightbox")');
+        const closed=await js('return !document.querySelector(".media-lightbox") && !!document.querySelector(".scoped-find")');
         await js('const video=document.querySelector(".msg-media video");const box=video.getBoundingClientRect();video.dispatchEvent(new MouseEvent("click",{bubbles:true,clientY:box.top+10}));');
         const videoLightbox=await js('const video=document.querySelector(".media-lightbox video");return {open:!!video,muted:video.muted,controls:video.controls,autoplay:video.autoplay}');
         await js('document.querySelectorAll(".media-lightbox .media-file-actions button")[0].click();document.querySelectorAll(".media-lightbox .media-file-actions button")[1].click();');
         const videoActions=await js('return window.actions');
         await js('window.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape"}));');
-        const videoClosed=await js('return !document.querySelector(".media-lightbox")');
+        const videoClosed=await js('return !document.querySelector(".media-lightbox") && !!document.querySelector(".scoped-find")');
         process.stdout.write('MEDIA_UI:'+JSON.stringify({before,links,image,reveal,closed,videoLightbox,videoActions,videoClosed})+'\n');app.quit();
       }catch(error){console.error(error);app.exit(1)}
     });

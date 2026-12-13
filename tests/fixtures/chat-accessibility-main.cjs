@@ -131,6 +131,8 @@ async function run() {
       for (const theme of ["light", "glass", "dark"]) await menuControls(theme);
     },
     'git': async () => {
+      await key("F", ["control"]);
+      await until(() => matches(".scoped-find input"), "Find opened before Git");
       await tabTo(".git-panel-toggle");
       await key("Enter"); await focusIs("button", /Close the git panel/);
       await until(() => exists(".gitp-split-more"), "Git editors");
@@ -150,6 +152,8 @@ async function run() {
       await focusIs("checkbox", /Auto-merge when ready/);
       assert.equal(await js("fixture.browser().visible"), false);
       await key("Escape"); await focusIs("button", /CI checks for #7/);
+      assert.equal(await exists(".git-ci-pop"), false);
+      assert.ok(await exists(".scoped-find"));
       await namedControls();
       await tabTo(".gitp-icon-btn[title=Close]", true); await key("Enter");
       await focusIs("button", /Open the git panel/);
@@ -325,6 +329,54 @@ async function run() {
       assert.equal(await shortcut("win32", false, true), false);
       assert.equal(await shortcut("win32", true, false), true);
       await key("Escape");
+    },
+    'find approval': async () => {
+      await tabTo(".composer textarea");
+      await wc.insertText("Review notes and compare notes"); await key("Enter");
+      await until(() => js("fixture.calls() === 1"), "First send");
+      await js("fixture.read(), fixture.approve()");
+      await until(() => exists('.tl-ask .permission-request[role="dialog"]'), "Inline approval");
+      await tabTo(".tl-ask .permission-decision");
+      await key("X");
+      assert.ok(await matches(".composer textarea"), "Typing still reaches the composer");
+      await key("F", ["control"]);
+      await until(() => matches(".scoped-find input"), "Find opens with approval pending");
+      await wc.insertText("notes");
+      await until(() => js("document.querySelector('.scoped-find output').textContent === '1 of 2'"), "Both matches with the approval still open");
+      await key("Enter");
+      assert.equal(await js("document.querySelector('.scoped-find output').textContent"), "2 of 2");
+      await key("Escape");
+      assert.equal(await exists(".scoped-find"), false);
+      assert.ok(await exists(".tl-ask .permission-request"));
+      assert.equal(await js("fixture.decisions.length"), 0);
+    },
+    'find queue': async () => {
+      await tabTo(".composer textarea");
+      await wc.insertText("First request"); await key("Enter");
+      await until(() => js("fixture.calls() === 1"), "First send");
+      await wc.insertText("Original queued message"); await key("Enter");
+      await until(() => exists(".queue-row"), "Message queued");
+      await key("F", ["control"]);
+      await until(() => matches(".scoped-find input"), "Find opened");
+      const more = '.queue-act[title="More"]';
+      await tabTo(more); await key("Enter");
+      await until(() => exists(".queue-menu"), "More opened");
+      await key("Escape");
+      await until(async () => !await exists(".queue-menu"), "More closed first");
+      assert.ok(await exists(".scoped-find"));
+      await key("Enter");
+      await until(() => exists(".queue-menu-item"), "More reopened");
+      await js("document.querySelector('.queue-menu-item').click()");
+      await until(() => matches(".queue-input"), "Editing message");
+      await wc.insertText("discard me");
+      assert.ok(await js("document.querySelector('.queue-input').value.includes('discard me')"));
+      await key("Escape");
+      await until(() => exists(".queue-text"), "Edit cancelled");
+      assert.equal(await js("document.querySelector('.queue-text').textContent"), "Original queued message");
+      assert.ok(await exists(".scoped-find"));
+      await key("Escape");
+      assert.equal(await exists(".scoped-find"), false);
+      assert.equal(await js("fixture.calls()"), 1);
     },
     'turns': async () => {
       await tabTo(".composer textarea");

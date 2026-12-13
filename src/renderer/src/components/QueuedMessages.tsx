@@ -304,7 +304,10 @@ export function QueuedMessages({
               onBlur={() => commit(item.id)}
               onKeyDown={(event) => {
                 if (event.key === "Enter") commit(item.id);
-                if (event.key === "Escape") setEditing(null);
+                if (event.key === "Escape") {
+                  event.preventDefault();
+                  setEditing(null);
+                }
               }}
             />
           ) : (

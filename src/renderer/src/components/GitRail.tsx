@@ -7,6 +7,7 @@
  */
 
 import { timelineEnabled } from "../timeline.js";
+import { visibleOverlay } from "../typeToComposer.js";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 interface GitPr {
@@ -153,6 +154,9 @@ function CiPopover({
     // where the user moved it. The row handles Escape inside it first.
     const onKey = (event: KeyboardEvent): void => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
+      // A viewer above CI needs the browser's native dialog cancellation.
+      if (event.composedPath().some(node => node instanceof Element && node.matches('dialog,[role="dialog"]')) ||
+          visibleOverlay() || document.querySelector(".media-lightbox,.search-overlay")) return;
       event.preventDefault();
       onClose();
     };

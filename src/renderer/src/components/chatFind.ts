@@ -97,14 +97,20 @@ export function attachFind(transcript: HTMLElement, host: HTMLElement, onJump: (
       const dx = el.scrollWidth > el.clientWidth && /^(auto|scroll)$/.test(style.overflowX);
       const dy = el.scrollHeight > el.clientHeight && /^(auto|scroll)$/.test(style.overflowY);
       if (dx) el.scrollLeft += revealDelta(rect.left, rect.right, box.left, box.width / el.offsetWidth, el.clientLeft, el.clientWidth);
-      if (dy) el.scrollTop += revealDelta(rect.top, rect.bottom, box.top, box.height / el.offsetHeight, el.clientTop, el.clientHeight);
+      if (dy) {
+        // Only the body scrolls behind the sticky column headings.
+        const header = el.matches(".rich-chart-table-scroll") && hit.startContainer.parentElement?.closest("tbody")
+          ? el.querySelector("thead th") : null;
+        const inset = header?.getBoundingClientRect().height ?? 0;
+        el.scrollTop += revealDelta(rect.top, rect.bottom, box.top, box.height / el.offsetHeight, el.clientTop, el.clientHeight, inset);
+      }
     }
   }
 
-  function revealDelta(start: number, end: number, origin: number, scale: number, border: number, size: number) {
+  function revealDelta(start: number, end: number, origin: number, scale: number, border: number, size: number, inset = 0) {
     if (!scale || !size || end <= start) return 0;
-    const low = origin + border * scale;
-    const high = low + size * scale;
+    const low = origin + border * scale + inset;
+    const high = origin + (border + size) * scale;
     if (start >= low && end <= high) return 0;
     // Use the whole range, including fragments across Markdown formatting.
     return (end - start > high - low ? start - low : (start + end - low - high) / 2) / scale;

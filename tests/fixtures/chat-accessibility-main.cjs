@@ -1,13 +1,20 @@
-const { app, BrowserWindow, Menu } = require("electron");
+const { app, BrowserWindow, Menu, protocol } = require("electron");
 const { join } = require("node:path");
 app.setPath("userData", process.env.AGENC_A11Y_PROFILE);
 app.commandLine.appendSwitch("disable-gpu");
+protocol.registerSchemesAsPrivileged([{ scheme: "agenc-media", privileges: { stream: true, supportFetchAPI: true } }]);
 const assert = require("node:assert/strict");
 const { mkdir, writeFile } = require("node:fs/promises");
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 async function run() {
   Menu.setApplicationMenu(null);
+  if (process.env.AGENC_A11Y_SCENARIO === "git") {
+    protocol.handle("agenc-media", () => new Response(
+      Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl9qL0AAAAASUVORK5CYII=", "base64"),
+      { headers: { "content-type": "image/png" } },
+    ));
+  }
   const win = new BrowserWindow({ width: 1280, height: 840, useContentSize: true, show: false,
     webPreferences: { offscreen: true, backgroundThrottling: false, sandbox: true, contextIsolation: true } });
   const wc = win.webContents;
@@ -73,7 +80,7 @@ async function run() {
   }
   async function load(theme, look = true) {
     const flag = look ? "1" : "0";
-    await win.loadFile(join(process.env.AGENC_A11Y_TEST_DIR, "index.html"), { query: { timeline: flag, outsideAgents: flag, theme, find: scenario === "find" ? "1" : scenario === "find details" ? "details" : "0" } });
+    await win.loadFile(join(process.env.AGENC_A11Y_TEST_DIR, "index.html"), { query: { picture: scenario === "git" ? "1" : "0", timeline: flag, outsideAgents: flag, theme, find: scenario === "find" ? "1" : scenario === "find details" ? "details" : "0" } });
     if (!wc.debugger.isAttached()) {
       wc.debugger.attach("1.3");
       await wc.debugger.sendCommand("Accessibility.enable");
@@ -145,6 +152,8 @@ async function run() {
       await key("Escape"); await focusIs("button", /^Diff scope$/);
       await tabTo(".gitp-file-btn"); await key("Space");
       assert.ok(await matches('[aria-expanded="true"]'));
+      // The expanded diff hides the chat. Collapse it before opening the picture.
+      await key("Space"); await until(() => matches('[aria-expanded="false"]'), "Diff closed");
       await tabTo(".gitp-prs .git-row-open");
       await focusIs("button", /Open pull request #7, Update project notes/);
       await key("Tab"); await focusIs("button", /CI checks for #7/);
@@ -155,6 +164,14 @@ async function run() {
       assert.equal(await exists(".git-ci-pop"), false);
       assert.ok(await exists(".scoped-find"));
       await key("Enter"); await until(() => matches(".git-ci-auto input"), "CI reopened");
+      await tabTo(".tl-picture");
+      await key("Enter");
+      await until(() => exists("dialog.tl-viewer[open]"), "Picture opened above CI");
+      assert.ok(await exists(".git-ci-pop"));
+      await key("Escape");
+      await until(async () => !await exists("dialog.tl-viewer[open]"), "Picture closed first");
+      assert.ok(await exists(".git-ci-pop"));
+      assert.ok(await exists(".scoped-find"));
       await tabTo(".gitp-message");
       await key("Escape");
       assert.equal(await exists(".git-ci-pop"), false);
@@ -511,6 +528,26 @@ async function run() {
       })()`), "Last chart row visible in both scrollers");
       await key("F", ["control"]); await wc.insertText("701");
       await until(() => js("document.querySelector('.rich-chart-table-scroll').scrollTop < 1"), "First row visible again");
+      // The match is inside the scroll box, but behind the sticky header.
+      await js("document.querySelector('.rich-chart-table-scroll').dispatchEvent(new WheelEvent('wheel', { bubbles: true }))");
+      assert.ok(await js(`(() => {
+        const box = document.querySelector(".rich-chart-table-scroll");
+        const row = box.querySelector("tbody tr:nth-child(20) td");
+        const range = document.createRange();
+        range.selectNodeContents(row);
+        const view = box.getBoundingClientRect();
+        box.scrollTop += (range.getBoundingClientRect().top - view.top - 2) * box.offsetHeight / view.height;
+        const hit = range.getBoundingClientRect();
+        return row.textContent === "720" && hit.top >= view.top && hit.top < box.querySelector("thead th").getBoundingClientRect().bottom;
+      })()`));
+      await key("F", ["control"]); await wc.insertText("720");
+      await until(() => js(`(() => {
+        const box = document.querySelector(".rich-chart-table-scroll");
+        const range = [...CSS.highlights.get("chat-find-active")][0];
+        const hit = range.getBoundingClientRect();
+        return range.toString() === "720" && hit.top >= box.querySelector("thead th").getBoundingClientRect().bottom &&
+          hit.bottom <= box.getBoundingClientRect().bottom;
+      })()`), "Match clear of sticky header");
     },
     'legacy': async () => {
       await load("light", false);

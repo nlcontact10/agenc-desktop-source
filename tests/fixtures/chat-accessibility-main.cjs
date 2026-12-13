@@ -274,6 +274,16 @@ async function run() {
       assert.equal(await count(), "1 of 1");
       await find(); await wc.insertText("printed only");
       assert.equal(await count(), "No matches");
+      // Put only the first fragment of a formatted match inside the right edge.
+      assert.ok(await js(`(() => {
+        const box = document.querySelector(".md-table-scroll");
+        const cell = box.querySelector("tbody td:last-child");
+        const range = document.createRange();
+        range.selectNodeContents(cell);
+        const edge = box.getBoundingClientRect().right;
+        box.scrollLeft += (range.getClientRects()[0].right - edge + 4) * box.offsetWidth / box.getBoundingClientRect().width;
+        return range.getClientRects()[0].right <= edge && range.getBoundingClientRect().right > edge;
+      })()`));
       await find(); await wc.insertText("farcolumn");
       assert.equal(await count(), "1 of 1");
       await until(() => js(`(() => {
@@ -286,6 +296,12 @@ async function run() {
       await find(); await wc.insertText("Melbourne");
       assert.equal(await count(), "1 of 24");
       await until(() => js("document.querySelector('.md-table-scroll').scrollLeft < 1"), "First cell revealed again");
+      await tabTo(".tl-restore-button"); await key("Enter");
+      await until(() => exists('.tl-restore-pop[role="dialog"]'), "Restore opened");
+      assert.ok(await matches(".tl-restore-button"), "Focus stays on the trigger");
+      await key("Escape");
+      await until(async () => !await exists(".tl-restore-pop"), "Restore closed first");
+      assert.equal(await count(), "1 of 24");
       await tabTo(".add-btn"); await key("Enter");
       await focusIs("menuitem", /^Files and folders$/);
       await key("Escape"); await focusIs("button", /^Add$/);

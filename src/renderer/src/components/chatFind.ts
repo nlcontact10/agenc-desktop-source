@@ -92,8 +92,9 @@ export function attachFind(transcript: HTMLElement, host: HTMLElement, onJump: (
       if (el.scrollWidth <= el.clientWidth || !/^(auto|scroll)$/.test(getComputedStyle(el).overflowX)) continue;
       const box = el.getBoundingClientRect();
       const scale = box.width / el.offsetWidth;
-      const rect = hit.getClientRects()[0];
-      if (!rect || !scale) continue;
+      // A single match can span several inline Markdown elements.
+      const rect = hit.getBoundingClientRect();
+      if (!rect.width || !scale) continue;
       const left = box.left + el.clientLeft * scale;
       const right = left + el.clientWidth * scale;
       if (rect.left < left || rect.right > right) {
@@ -112,8 +113,8 @@ export function attachFind(transcript: HTMLElement, host: HTMLElement, onJump: (
       frame = 0;
       if (!transcript.contains(to.startContainer)) return;
       const view = transcript.getBoundingClientRect();
-      const glyph = to.getClientRects()[0];
-      if (glyph && view.height > 0) {
+      const glyph = to.getBoundingClientRect();
+      if (glyph.height > 0 && view.height > 0) {
         const delta = (glyph.top + glyph.bottom - view.top - view.bottom) / 2;
         if (Math.abs(delta) > 1 && transcript.scrollHeight > transcript.clientHeight) {
           const before = transcript.scrollTop;

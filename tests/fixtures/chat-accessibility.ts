@@ -18,6 +18,8 @@ for (const [key, value] of Object.entries({
 })) localStorage.setItem("agenc-desktop:" + key, value);
 
 if (details) {
+  api.checkpointList = async () => ({ points: [{ turn: "restore-me", at: 1 }], undo: null });
+  api.checkpointPreview = async () => ({ ok: true, conversation: true, files: [], skipped: [] });
   api.chatHistory = async () => [{ snapshot: { schemaVersion: 2, sessionId: "previous", entries: [
     { id: "old-user", role: "user", text: "Archived question" },
     { id: "old-answer", role: "assistant", text: "Archived answer" },
@@ -30,10 +32,10 @@ api.transcript = async () => ({ schemaVersion: 2, sessionId, entries: [
     { id: "question-" + i, role: "user" as const, text: i === 1 ? "Where is the receipt?" : "Question " + i },
     { id: "answer-" + i, role: "assistant" as const, text: i === 62 ? "Re**ce**ipt number" : i === 118 ? "RECEIPT" : "Answer " + i },
   ]).flat() : []),
-  { id: "earlier-user", role: "user", text: "Where did we leave off?" },
+  { id: "earlier-user", role: "user", clientMessageId: "restore-me", text: "Where did we leave off?" },
   { id: "earlier-answer", role: "assistant", text: details
     ? "See `report.csv`.\n\n" + "| Region ".repeat(24) + "| Value |\n" +
-      "| --- ".repeat(25) + "|\n" + "| Melbourne ".repeat(24) + "| farcolumn |"
+      "| --- ".repeat(25) + "|\n" + "| Melbourne ".repeat(24) + "| far**col**umn |"
     : "A previous reply in this chat." },
 ] });
 const emit = (window as unknown as { __mockEmit: (event: IpcEvent) => void }).__mockEmit;

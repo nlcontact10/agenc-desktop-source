@@ -39,8 +39,9 @@ type Focusable = { readonly isContentEditable?: boolean; closest?: (selector: st
 // Duck-typed so the rule also holds where the page has no HTMLElement (tests run without a full DOM).
 const asFocusable = (value: unknown): Focusable | null =>
   value !== null && typeof value === "object" && typeof (value as Focusable).closest === "function" ? value as Focusable : null;
-const OVERLAY = "[role='dialog'][aria-modal='true'], dialog[open], [role='menu'], [role='listbox']";
+const OVERLAY = "[role='dialog'], dialog[open], [role='menu'], [role='listbox']";
 
+// Non-modal dialogs such as Restore can leave focus on the trigger.
 // Menus can stay in the page while closed (the permission menu does), so only a shown one counts.
 export function visibleOverlay(): boolean {
   for (const element of document.querySelectorAll<HTMLElement>(OVERLAY)) {

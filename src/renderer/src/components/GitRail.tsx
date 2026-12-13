@@ -7,7 +7,7 @@
  */
 
 import { timelineEnabled } from "../timeline.js";
-import { visibleOverlay } from "../typeToComposer.js";
+import { isInlineApprovalCard, visibleOverlay } from "../typeToComposer.js";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 interface GitPr {
@@ -155,8 +155,9 @@ function CiPopover({
     const onKey = (event: KeyboardEvent): void => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       // A viewer above CI needs the browser's native dialog cancellation.
-      if (event.composedPath().some(node => node instanceof Element && node.matches('dialog,[role="dialog"]')) ||
-          visibleOverlay() || document.querySelector(".media-lightbox,.search-overlay")) return;
+      const inDialog = event.composedPath().some(node =>
+        node instanceof Element && node.matches('dialog,[role="dialog"]') && !isInlineApprovalCard(node));
+      if (inDialog || visibleOverlay() || document.querySelector(".media-lightbox,.search-overlay")) return;
       event.preventDefault();
       onClose();
     };

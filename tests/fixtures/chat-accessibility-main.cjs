@@ -376,6 +376,23 @@ async function run() {
       assert.equal(await exists(".scoped-find"), false);
       assert.ok(await exists(".tl-ask .permission-request"));
       assert.equal(await js("fixture.decisions.length"), 0);
+
+      await key("F", ["control"]);
+      await until(() => matches(".scoped-find input"), "Find reopened with approval pending");
+      await tabTo(".git-panel-toggle"); await key("Enter");
+      await until(() => exists(".git-ci-chip"), "Git checks loaded");
+      await tabTo(".git-ci-chip"); await key("Enter");
+      await until(() => matches(".git-ci-auto input"), "CI controls");
+      await tabTo(".tl-ask .permission-decision"); await focusIs("button", /^Deny$/);
+      assert.ok(await exists(".git-ci-pop"));
+      await key("Escape");
+      assert.equal(await exists(".git-ci-pop"), false, "Escape on the inline approval closes CI");
+      assert.ok(await exists(".scoped-find"));
+      await focusIs("button", /^Deny$/);
+      await key("Escape");
+      assert.equal(await exists(".scoped-find"), false);
+      assert.ok(await exists(".tl-ask .permission-request"));
+      assert.equal(await js("fixture.decisions.length"), 0);
     },
     'find queue': async () => {
       await tabTo(".composer textarea");

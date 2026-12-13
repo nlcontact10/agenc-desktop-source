@@ -41,12 +41,16 @@ const asFocusable = (value: unknown): Focusable | null =>
   value !== null && typeof value === "object" && typeof (value as Focusable).closest === "function" ? value as Focusable : null;
 const OVERLAY = "[role='dialog'], dialog[open], [role='menu'], [role='listbox']";
 
+// Inline approval and plan cards have a dialog role but sit in the conversation.
+export function isInlineApprovalCard(element: Element): boolean {
+  return element.matches(".tl-ask .perm-sheet");
+}
+
 // Non-modal dialogs such as Restore can leave focus on the trigger.
 // Menus can stay in the page while closed (the permission menu does), so only a shown one counts.
 export function visibleOverlay(): boolean {
   for (const element of document.querySelectorAll<HTMLElement>(OVERLAY)) {
-    // Inline approval and plan cards are part of the conversation, not popups.
-    if (element.matches(".tl-ask .perm-sheet")) continue;
+    if (isInlineApprovalCard(element)) continue;
     if (element.getClientRects().length === 0) continue;
     if (element.closest("[hidden], [inert], [aria-hidden='true']") !== null) continue;
     const style = getComputedStyle(element);
